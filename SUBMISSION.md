@@ -2,7 +2,7 @@
 **Candidate Name:** Karuna Singh
 **Institution & Roll Identifier:** VIT Vellore | 23BCE0293
 **GitHub Repository Link:** https://github.com/karuna14610/yubi-challenge-bond-engine
-**Target Commit Hash:** [SHA]
+**Target Commit Hash:** [774b3830f9ce09d89ab3018a042903235ae85514]
 
 ## 1. Problem Definition
 Price fixed-rate bonds deterministically and at high throughput from term sheets (coupon, frequency, day count, business-day/EOM rules, stubs, redemption) and market data (yield or zero curve): clean/dirty price, accrued interest, yield from price, risk (duration, convexity, DV01) and price elasticity.
