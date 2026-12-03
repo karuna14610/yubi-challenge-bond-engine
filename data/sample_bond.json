@@ -1,0 +1,11 @@
+{
+  "bond_id": "IN-GSEC-7.25-2035",
+  "coupon_rate": 0.0725,
+  "frequency": 2,
+  "issue_date": "2020-06-15",
+  "maturity_date": "2035-06-15",
+  "day_count": "30/360 US",
+  "bdc": "following",
+  "eom": false,
+  "redemption": 100.0
+}
