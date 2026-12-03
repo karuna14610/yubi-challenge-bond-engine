@@ -10,6 +10,9 @@ from .batch import BondBatch, price_batch, yield_batch
 from .curve import clean_price_curve, solve_z_spread
 from .elasticity import demand_elasticity
 from .synthetic import make_bonds
+from .xirr import xirr_yield, periodic_to_effective
+from .bookbuilding import Bid, build_book, par_coupon, book_elasticity
+from .curve import key_rate_dv01, parallel_dv01
 
 ROOT = Path(__file__).resolve().parents[2]
 SETTLE = date(2025, 6, 2)
@@ -44,8 +47,33 @@ def sample_demo():
     print(f"estimated elasticity={fit.elasticity:.3f} +/- {fit.stderr:.3f} (R2={fit.r2:.3f})")
 
 
+def extras_demo():
+    from . import price_from_yield
+    b = Bond("IN-CORP-9.10-2029", 0.091, 2, date(2024, 9, 12), date(2029, 9, 12), DayCount.ACT_365F)
+    section("4. Indian XIRR yield vs street yield")
+    p = price_from_yield(b, SETTLE, 0.0950)
+    print(f"street (semi-annual) 9.5000% -> clean {p:.4f} -> XIRR {xirr_yield(b, SETTLE, p):.4%} "
+          f"(effective-annual of street = {periodic_to_effective(0.095, 2):.4%})")
+    section("5. Primary book-building (Rs 500 cr issue, 60 synthetic bids)")
+    rng = np.random.default_rng(5)
+    bids = [Bid(f"inv{i}", round(float(rng.uniform(0.088, 0.105)), 4), float(rng.integers(2, 30) * 5)) for i in range(60)]
+    res = build_book(bids, 500.0)
+    new = Bond("NEW", 0.0, 2, date(2025, 6, 12), date(2030, 6, 12), DayCount.THIRTY_360_US)
+    c = par_coupon(new, date(2025, 6, 12), res.cutoff_yield)
+    fit = book_elasticity(bids, new, date(2025, 6, 12))
+    print(f"cutoff yield {res.cutoff_yield:.4%}, demand {res.demand_at_cutoff:.0f}, oversubscribed {res.oversubscription:.2f}x, "
+          f"par coupon {c:.4%}")
+    print(f"book price-elasticity of demand = {fit.elasticity:.1f} (R2 {fit.r2:.2f}); |e|>1 => demand is price-elastic")
+    section("6. Key-rate DV01 (per 1bp, 10y 7% bond)")
+    curve = DiscountCurve(SETTLE, [0.5, 1, 2, 3, 5, 7, 10, 20], [0.058, 0.06, 0.0625, 0.064, 0.066, 0.068, 0.069, 0.071])
+    bnd = Bond("K", 0.07, 2, date(2022, 6, 15), date(2032, 6, 15))
+    krd = key_rate_dv01(bnd, SETTLE, curve)
+    print("  ".join(f"{t:g}y:{v:.4f}" for t, v in krd))
+    print(f"sum of key-rate DV01 = {sum(v for _, v in krd):.6f}  parallel DV01 = {parallel_dv01(bnd, SETTLE, curve):.6f}")
+
+
 def benchmark(n=100_000):
-    section(f"4. Benchmark: {n:,} bonds, mixed conventions (seed=7)")
+    section(f"7. Benchmark: {n:,} bonds, mixed conventions (seed=7)")
     bonds, ytms = make_bonds(n)
     t0 = time.perf_counter(); batch = BondBatch.from_bonds(bonds, SETTLE); t1 = time.perf_counter()
     y = np.array(ytms)
@@ -67,5 +95,6 @@ def benchmark(n=100_000):
 if __name__ == "__main__":
     ok = run_tests()
     sample_demo()
+    extras_demo()
     benchmark()
     sys.exit(0 if ok else 1)

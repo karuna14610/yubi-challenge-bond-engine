@@ -46,12 +46,13 @@ class DiscountCurve:
 
 
 def dirty_price_curve(bond: Bond, settle: date, curve: DiscountCurve, z_spread: float = 0.0) -> float:
+    """Value AT SETTLEMENT: sum CF * DF(valuation->pay) / DF(valuation->settle) * exp(-s*t)."""
+    t_settle = year_fraction(curve.valuation, settle, DayCount.ACT_365F)
+    base = curve.df(t_settle)
     total = 0.0
     for d, amt in bond.cashflows(settle):
-        pay = bond.payment_date(d)
-        t = year_fraction(settle, pay, DayCount.ACT_365F)
-        total += amt * curve.df(t + year_fraction(curve.valuation, settle, DayCount.ACT_365F)) \
-            * math.exp(-z_spread * t)
+        t = year_fraction(settle, bond.payment_date(d), DayCount.ACT_365F)
+        total += amt * curve.df(t_settle + t) / base * math.exp(-z_spread * t)
     return total
 
 
@@ -76,3 +77,26 @@ def solve_z_spread(bond: Bond, settle: date, curve: DiscountCurve, clean_price: 
         if hi - lo < tol:
             break
     return 0.5 * (lo + hi)
+
+
+def key_rate_dv01(bond: Bond, settle: date, curve: DiscountCurve, bump: float = 1e-4) -> list:
+    """Central-difference price change (per +1bp) from bumping each curve pillar alone.
+
+    Returns [(tenor_years, dv01), ...]. Because the curve is linear in z*t, bumping every
+    pillar by the same amount is exactly a parallel shift, so sum(KR-DV01) ~ parallel DV01.
+    """
+    def rebuilt(i, h):
+        z = list(curve.z)
+        z[i] += h
+        return DiscountCurve(curve.valuation, curve.t, z)
+    out = []
+    for i, tenor in enumerate(curve.t):
+        up = dirty_price_curve(bond, settle, rebuilt(i, bump))
+        dn = dirty_price_curve(bond, settle, rebuilt(i, -bump))
+        out.append((tenor, (dn - up) / 2.0 * (1e-4 / bump)))
+    return out
+
+
+def parallel_dv01(bond: Bond, settle: date, curve: DiscountCurve, bump: float = 1e-4) -> float:
+    shift = lambda h: DiscountCurve(curve.valuation, curve.t, [z + h for z in curve.z])
+    return (dirty_price_curve(bond, settle, shift(-bump)) - dirty_price_curve(bond, settle, shift(bump))) / 2.0 * (1e-4 / bump)
